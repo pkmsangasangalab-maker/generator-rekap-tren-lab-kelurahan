@@ -1,0 +1,240 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Generator rekap lab</title>
+<meta name="claude:search" content="Alat untuk mengubah laporan harian pelayanan laboratorium puskesmas (file xlsx) menjadi rekap jumlah pemeriksaan per bulan, per kelurahan, per kelompok pemeriksaan. Tiga langkah: pilih file, periksa tabel, salin angka ke Google Sheets. Mirip sheet INPUT KELURAHAN.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap">
+<style>
+:root{
+  /* Layout: tiga langkah bertingkat (pilih file, periksa, salin). Satu file menghasilkan satu tabel rekap. Teks besar, istilah sama dengan sheet. */
+  --bg:#f2f5f6; --surface:#ffffff; --fg:#13252b; --muted:#566b73; --line:#d3dde0;
+  --teal:#0f5c73; --teal-ink:#ffffff; --tint:#e2eef1; --cell:#fff4c2; --zero:#a3b3b8;
+  --ok:#17693c; --ok-bg:#e0f3e8; --warn:#8a5200; --warn-bg:#fff0d0;
+  --font-display:'Space Grotesk',system-ui,sans-serif; --font-body:'Inter',system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0d1a1f; --surface:#14262c; --fg:#e8f1f3; --muted:#94abb2; --line:#2a424b;
+  --teal:#3a9bb8; --teal-ink:#06161b; --tint:#1c3640; --cell:#4a4217; --zero:#5f767d;
+  --ok:#7fd6a2; --ok-bg:#16382a; --warn:#f0c26b; --warn-bg:#3a2e14; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d1a1f; --surface:#14262c; --fg:#e8f1f3; --muted:#94abb2; --line:#2a424b;
+  --teal:#3a9bb8; --teal-ink:#06161b; --tint:#1c3640; --cell:#4a4217; --zero:#5f767d;
+  --ok:#7fd6a2; --ok-bg:#16382a; --warn:#f0c26b; --warn-bg:#3a2e14; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:16px;line-height:1.55;
+  padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px));padding-block:28px 56px}
+.wrap{max-width:960px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+h1{font-family:var(--font-display);font-size:1.9rem;line-height:1.1;margin:0;text-wrap:balance}
+.sub{color:var(--muted);margin:8px 0 0}
+.step{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:18px;min-width:0;display:flex;flex-direction:column;gap:14px}
+.step.off{opacity:.55}
+.sh{display:flex;align-items:center;gap:12px}
+.sh .no{flex:none;width:30px;height:30px;border-radius:50%;background:var(--teal);color:var(--teal-ink);font-weight:700;display:grid;place-items:center;font-family:var(--font-display)}
+.sh h2{font-family:var(--font-display);font-size:1.2rem;margin:0}
+.hint{color:var(--muted);margin:0}
+.btn{font:inherit;font-weight:600;border:2px solid var(--teal);background:var(--teal);color:var(--teal-ink);padding:10px 18px;border-radius:6px;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--teal)}
+.btn.big{padding:13px 22px;font-size:1.05rem}
+.btn:hover{filter:brightness(1.08)}
+.btn:focus-visible,.drop:focus-visible,.tab:focus-visible,textarea:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.drop{border:2px dashed var(--teal);border-radius:8px;padding:22px 16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;background:var(--tint)}
+.drop.over{background:var(--cell)}
+.drop .big{font-size:1.1rem;font-weight:600}
+.drop .small{color:var(--muted);font-size:.9rem}
+.file{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--ok-bg);color:var(--ok);border-radius:6px;padding:10px 14px;font-weight:600}
+.file span{overflow-wrap:anywhere}
+.err{background:var(--warn-bg);color:var(--warn);border-radius:6px;padding:12px 14px;font-weight:500}
+.tabs{display:flex;flex-wrap:wrap;gap:8px}
+.tab{font:inherit;font-weight:600;cursor:pointer;border:2px solid var(--line);background:var(--surface);color:var(--fg);padding:8px 14px;border-radius:6px;text-align:left;line-height:1.25}
+.tab small{display:block;font-weight:400;color:var(--muted)}
+.tab[aria-selected="true"]{border-color:var(--teal);background:var(--tint)}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%;min-width:700px;font-variant-numeric:tabular-nums}
+th{background:var(--teal);color:var(--teal-ink);font-size:.8rem;font-weight:600;padding:10px 6px;text-align:center}
+th:first-child{text-align:left;padding-left:12px}
+td{padding:9px 8px;border-top:1px solid var(--line);text-align:center}
+td:first-child{text-align:left;padding-left:12px;white-space:nowrap;font-weight:500}
+td.n{background:var(--cell);font-weight:600;font-size:1.05rem}
+td.n.z{color:var(--zero);font-weight:400}
+td.t{font-weight:700;background:var(--tint)}
+tr.sum td{background:var(--tint);font-weight:700;border-top:2px solid var(--teal)}
+tr.sum td.n{background:var(--tint)}
+.legend{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.9rem}
+.legend i{display:inline-block;width:16px;height:16px;background:var(--cell);border:1px solid var(--line);border-radius:3px}
+.warn{background:var(--warn-bg);color:var(--warn);border-radius:6px;padding:10px 14px}
+.howto{background:var(--tint);border-radius:6px;padding:14px 16px;margin:0;padding-left:34px}
+.howto li{margin:2px 0}
+kbd{font:inherit;font-weight:600;background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:0 6px}
+details{color:var(--muted)}
+details summary{cursor:pointer;font-weight:600}
+textarea{width:100%;min-height:150px;margin-top:10px;font:inherit;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px}
+.demo-link{background:none;border:0;color:var(--teal);font:inherit;text-decoration:underline;cursor:pointer;padding:0}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Rekap lab per kelurahan</h1>
+    <p class="sub">Ubah laporan harian laboratorium menjadi angka siap tempel ke sheet INPUT KELURAHAN.</p>
+  </header>
+
+  <section class="step" id="s1">
+    <div class="sh"><span class="no">1</span><h2>Pilih file laporan</h2></div>
+    <p class="hint">File Excel "Laporan Harian - Pelayanan Laboratorium" dari e-Puskesmas. File dibaca di komputer Anda saja dan tidak dikirim ke mana pun.</p>
+    <div id="drop" class="drop" tabindex="0" role="button" aria-label="Pilih file laporan">
+      <span class="big">Klik di sini, atau tarik file ke kotak ini</span>
+      <span class="small">Format .xlsx</span>
+      <button class="btn big" type="button" id="pick">Pilih file</button>
+      <input id="file" type="file" accept=".xlsx,.xls" hidden>
+    </div>
+    <div id="fileinfo"></div>
+    <p class="hint">Belum punya file untuk dicoba? <button class="demo-link" type="button" id="demo">Lihat contoh hasilnya</button></p>
+  </section>
+
+  <section class="step off" id="s2">
+    <div class="sh"><span class="no">2</span><h2>Periksa hasilnya</h2></div>
+    <div id="res"><p class="hint">Tabel muncul di sini setelah file dipilih.</p></div>
+  </section>
+
+  <section class="step off" id="s3">
+    <div class="sh"><span class="no">3</span><h2>Salin ke Google Sheet</h2></div>
+    <div id="copyarea"><p class="hint">Tombol salin muncul di sini setelah file dipilih.</p></div>
+  </section>
+
+  <details>
+    <summary>Pengaturan: daftar kelurahan wilayah</summary>
+    <p>Satu kelurahan per baris. Kelurahan lain dan data yang kosong dijumlahkan ke baris LAINNYA.</p>
+    <textarea id="kel" spellcheck="false">SANGA SANGA DALAM
+JAWA
+SANGA SANGA MUARA
+PENDINGIN
+SARIJAYA
+BANTUAS
+MUARA KEMBANG</textarea>
+  </details>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const GROUPS=['Kimia Klinik','Imunologi','Hematologi','Urinalisa','Napza / Toksikologi','Mikrobiologi & Parasitologi','Parasitologi'];
+const LAIN='LAINNYA (LUAR WILAYAH / TIDAK DIISI)';
+const BULAN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const BSHORT=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+const $=id=>document.getElementById(id);
+let rows=null, fname='', sample=false;
+
+function groupIndex(p){
+  p=String(p||'').toUpperCase();
+  if(p.includes('KIMIA'))return 0;
+  if(p.includes('IMUNO'))return 1;
+  if(p.includes('HEMATO'))return 2;
+  if(p.includes('URIN'))return 3;
+  if(p.includes('NAPZA')||p.includes('TOKSIK'))return 4;
+  if(p.includes('MIKRO'))return 5;
+  if(p.includes('PARASIT'))return 6;
+  return -1;
+}
+function parseSheet(ws){
+  const a=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''});
+  const h=a.findIndex(r=>String(r[0]).trim()==='No.'&&r.some(c=>String(c).trim()==='Pemeriksaan'));
+  if(h<0)throw new Error('Ini bukan file Laporan Harian Pelayanan Laboratorium: baris judul kolom (No., Tanggal Order, Kelurahan, Pemeriksaan) tidak ditemukan.');
+  const H=a[h].map(c=>String(c).trim());
+  const iD=H.indexOf('Tanggal Order'), iK=H.indexOf('Kelurahan'), iP=H.indexOf('Pemeriksaan');
+  if(iD<0||iK<0||iP<0)throw new Error('Kolom Tanggal Order, Kelurahan, atau Pemeriksaan tidak ada di file ini.');
+  const out=[];
+  for(let i=h+1;i<a.length;i++){
+    const r=a[i];
+    if(!/^\d+$/.test(String(r[0]).trim()))continue;
+    const m=String(r[iD]).match(/(\d{2})-(\d{2})-(\d{4})/);
+    if(!m)continue;
+    out.push({d:+m[1],m:+m[2]-1,y:+m[3],kel:String(r[iK]||'').trim().toUpperCase(),p:String(r[iP]||'')});
+  }
+  if(!out.length)throw new Error('Tidak ada baris pemeriksaan yang terbaca di file ini.');
+  return out;
+}
+function kelList(){return $('kel').value.split('\n').map(s=>s.trim().toUpperCase()).filter(Boolean)}
+function aggregate(rows){
+  const K=kelList(), cells={}, unknown=new Map(); let min=null,max=null,n=0;
+  for(const r of rows){
+    const d=new Date(r.y,r.m,r.d);
+    if(!min||d<min)min=d; if(!max||d>max)max=d;
+    const g=groupIndex(r.p);
+    if(g<0){unknown.set(r.p,(unknown.get(r.p)||0)+1);continue}
+    const k=K.includes(r.kel)?r.kel:LAIN;
+    (cells[k]=cells[k]||Array(7).fill(0))[g]++; n++;
+  }
+  return {K,cells,unknown,min,max,n};
+}
+const sum=a=>a.reduce((x,y)=>x+y,0);
+function copy(text,btn){
+  const old=btn.textContent;
+  const done=()=>{btn.textContent='Sudah disalin. Sekarang tempel di sheet.';setTimeout(()=>btn.textContent=old,3000)};
+  const fb=()=>{const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();
+    try{document.execCommand('copy');done()}catch(e){btn.textContent='Gagal menyalin'}ta.remove()};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(done,fb);else fb();
+}
+function render(){
+  const res=$('res'), ca=$('copyarea');
+  if(!rows)return;
+  $('s2').classList.remove('off'); $('s3').classList.remove('off');
+  const {K,cells,unknown,min,max,n}=aggregate(rows);
+  const fmt=d=>`${d.getDate()} ${BSHORT[d.getMonth()]} ${d.getFullYear()}`;
+  const period=fmt(min)===fmt(max)?fmt(min):`${fmt(min)} sampai ${fmt(max)}`;
+  const names=K.concat([LAIN]);
+  let html='';
+  if(sample)html+='<div class="warn"><b>Ini contoh.</b> Angka di bawah dari laporan 26 Okt sampai 25 Nov 2026, bukan dari file Anda.</div>';
+  html+=`<div class="hint">Periode data: <b>${period}</b> · <b>${n}</b> pemeriksaan</div>`;
+  const tot=Array(7).fill(0); let body='', nums=[];
+  for(const k of names){
+    const v=cells[k]||Array(7).fill(0);
+    v.forEach((x,i)=>tot[i]+=x); nums.push(v.join('\t'));
+    body+=`<tr><td>${k}</td>${v.map(x=>`<td class="n${x?'':' z'}">${x}</td>`).join('')}<td class="t">${sum(v)}</td></tr>`;
+  }
+  body+=`<tr class="sum"><td>Total</td>${tot.map(x=>`<td class="n">${x}</td>`).join('')}<td class="t">${sum(tot)}</td></tr>`;
+  html+=`<div class="scroll"><table><thead><tr><th>Kelurahan</th>${GROUPS.map(g=>`<th>${g}</th>`).join('')}<th>Total</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  html+='<div class="legend"><i></i> Kotak kuning adalah angka yang akan disalin.</div>';
+  if(unknown.size)html+='<div class="warn">Tidak ikut dihitung (kelompok pemeriksaan tidak dikenali): '+[...unknown].map(([k,v])=>`${k||'(kosong)'} × ${v}`).join(', ')+'</div>';
+  res.innerHTML=html;
+  ca.innerHTML=`<p class="hint">Yang disalin: angka kuning (${names.length} baris kelurahan, 7 kolom pemeriksaan), tanpa kolom Total karena di sheet sudah rumus.</p>
+    <div class="row"><button class="btn big" type="button" id="cp">Salin angka rekap</button></div>
+    <ol class="howto">
+      <li>Buka sheet <b>INPUT KELURAHAN</b>.</li>
+      <li>Klik sel kuning pertama (kolom <b>KIMIA KLINIK</b>) pada baris <b>SANGA SANGA DALAM</b> di bulan yang Anda tuju.</li>
+      <li>Tekan <kbd>Ctrl</kbd> + <kbd>V</kbd>.</li>
+    </ol>`;
+  $('cp').addEventListener('click',e=>copy(nums.join('\n'),e.target));
+  $('fileinfo').innerHTML=sample?'':`<div class="file"><span>✓ ${fname}</span><button class="btn ghost" type="button" id="again">Ganti file</button></div>`;
+  const ag=$('again'); if(ag)ag.addEventListener('click',()=>$('file').click());
+}
+function loadFile(f){
+  if(!f)return;
+  const rd=new FileReader();
+  rd.onload=()=>{
+    try{
+      const wb=XLSX.read(rd.result,{type:'array'});
+      rows=parseSheet(wb.Sheets[wb.SheetNames[0]]); fname=f.name; sample=false; render();
+    }catch(err){rows=null;$('fileinfo').innerHTML='<div class="err">'+err.message+'</div>'}
+  };
+  rd.readAsArrayBuffer(f);
+}
+function demo(){
+  const D={'Oktober':{m:9,c:{'SANGA SANGA DALAM':[10,3,10,1,1,2,0],'JAWA':[1,0,2,1,0,0,0],'SANGA SANGA MUARA':[1,1,6,1,0,0,0],'PENDINGIN':[2,2,4,1,0,0,0],'SARIJAYA':[2,1,0,0,0,0,0],'X':[2,1,1,0,1,0,0]},d:[26,31]},
+           'November':{m:10,c:{'SANGA SANGA DALAM':[41,10,16,7,1,4,0],'JAWA':[17,3,17,0,2,2,0],'SANGA SANGA MUARA':[15,6,4,3,1,5,0],'PENDINGIN':[16,1,8,1,0,4,0],'SARIJAYA':[8,0,9,2,1,1,0],'BANTUAS':[0,0,2,0,0,1,0],'MUARA KEMBANG':[0,1,2,0,0,1,0],'X':[5,2,3,1,1,1,0]},d:[1,25]}};
+  const P=['KIMIA','IMUNOLOGI','HEMATOLOGI','URINALISA','NAPZA','MIKROBILOGI','PARASITOLOGI'];
+  rows=[];
+  for(const k in D){const M=D[k];for(const kel in M.c)M.c[kel].forEach((n,g)=>{for(let i=0;i<n;i++)rows.push({d:i%2?M.d[0]:M.d[1],m:M.m,y:2026,kel:kel==='X'?'':kel,p:P[g]})})}
+  sample=true; render();
+}
+const drop=$('drop'), fi=$('file');
+$('pick').addEventListener('click',e=>{e.stopPropagation();fi.click()});
+$('demo').addEventListener('click',demo);
+drop.addEventListener('click',()=>fi.click());
+drop.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fi.click()}});
+fi.addEventListener('change',()=>loadFile(fi.files[0]));
+['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>loadFile(e.dataTransfer.files[0]));
+$('kel').addEventListener('input',render);
+</script>
+
+</body></html>
